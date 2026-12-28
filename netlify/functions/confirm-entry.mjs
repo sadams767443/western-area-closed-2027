@@ -1,0 +1,19 @@
+import site from '../../public/site.js';
+import { json, loadEntry } from '../lib/entries.mjs';
+import { cardPayments, getCheckout, settle } from '../lib/payments.mjs';
+
+// Tells the thank-you page how an entry stands. Returns only what that page shows.
+export default async req => {
+  try {
+    let entry = await loadEntry(new URL(req.url).searchParams.get('entry_id'));
+    if (!entry) return json({ error: 'We could not find this entry.' }, 404);
+    if (entry.status === 'pending' && entry.checkoutId && cardPayments()) entry = (await settle(await getCheckout(entry.checkoutId))) || entry;
+    return json({
+      status: entry.status, reference: entry.reference, totalGBP: entry.totalGBP, emailed: !!entry.emailedAt, canPay: cardPayments(), closed: site.entriesClosed(),
+      free: !!entry.freePlayerCode, players: entry.players.map(p => ({ name: `${p.firstName} ${p.lastName}`, event: `${p.ageBand}, ${p.group} ${p.weightCategory}`, feeGBP: p.feeGBP })),
+    });
+  } catch (err) {
+    console.error('confirm-entry failed:', err);
+    return json({ error: 'We could not check this payment just now. Please refresh the page in a minute.' }, 502);
+  }
+};
