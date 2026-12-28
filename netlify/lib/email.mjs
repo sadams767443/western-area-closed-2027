@@ -1,7 +1,7 @@
 import site from '../../public/site.js';
 import { claimOnce, releaseClaim, saveEntry } from './entries.mjs';
 
-const ORGANISER = 'events@wajudo.org.uk';
+const ORGANISER = 'westernareaclosed@gmail.com';
 
 const NEEDED = ['PUBLIC_KEY', 'PRIVATE_KEY', 'SERVICE_ID', 'ENTRANT_TEMPLATE', 'ORGANISER_TEMPLATE'];
 export const emailsReady = () => NEEDED.every(k => process.env['EMAILJS_' + k]);

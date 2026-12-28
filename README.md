@@ -52,7 +52,7 @@ Do this in test mode, and again in live mode. You don't need the signing secret,
    `{{player_count}}` `{{player_lines}}` `{{spectators}}` `{{coach_request}}` `{{total_paid}}` `{{payment_info}}` `{{support_request}}`.
    `parent_name`, `parent_email` and `parent_phone` are the contact on the entry form. They keep the same names as the Peninsula site so its templates can be copied.
 3. In EmailJS under Account > Security, allow API requests from non-browser applications.
-4. Add the five EmailJS settings above. Organiser emails go to events@wajudo.org.uk (change it in `netlify/lib/email.mjs`).
+4. Add the five EmailJS settings above. Organiser emails go to westernareaclosed@gmail.com (change it in `netlify/lib/email.mjs`).
 
 Emails go out once an entry is paid, or when you mark it as paid in admin. EmailJS allows one a second, so the site sends them one at a time.
 
