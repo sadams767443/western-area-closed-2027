@@ -10,7 +10,7 @@ export default async req => {
     if (entry.status === 'pending' && entry.checkoutId && cardPayments()) entry = (await settle(await getCheckout(entry.checkoutId))) || entry;
     return json({
       status: entry.status, reference: entry.reference, totalGBP: entry.totalGBP, emailed: !!entry.emailedAt, canPay: cardPayments(), closed: site.entriesClosed(),
-      free: !!entry.freePlayerCode, players: entry.players.map(p => ({ name: `${p.firstName} ${p.lastName}`, event: `${p.ageBand}, ${p.group} ${p.weightCategory}`, feeGBP: p.feeGBP })),
+      freeGBP: entry.freePlayerCode ? site.feeFor(1) : 0, players: entry.players.map(p => ({ name: `${p.firstName} ${p.lastName}`, event: site.eventsText(p), feeGBP: p.feeGBP })),
     });
   } catch (err) {
     console.error('confirm-entry failed:', err);

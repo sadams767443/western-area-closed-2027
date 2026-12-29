@@ -1,5 +1,5 @@
 import site from '../../public/site.js';
-import { codeIsFree, loadEntry, markPaid, saveEntry, validId } from './entries.mjs';
+import { loadEntry, markPaid, saveEntry, validId } from './entries.mjs';
 import { sendEmails } from './email.mjs';
 
 // Card payment, and with it the entry form, is on once the Stripe key is in Netlify
@@ -30,13 +30,12 @@ export const paymentPage = async (entry, origin) => {
     }
   }
   if (site.entriesClosed()) throw Object.assign(new Error('Entries are now closed, so this entry can no longer be paid for online.'), { forVisitor: true });
-  if (entry.freePlayerCode && !(await codeIsFree(entry.freePlayerCode, entry.entryId))) throw Object.assign(new Error('That free player code has already been used on another entry.'), { forVisitor: true });
   const back = `${origin}/thankyou.html?entry_id=${entry.entryId}`, n = entry.players.length;
   const made = await stripe('', {
     mode: 'payment', 'payment_method_types[0]': 'card', client_reference_id: entry.entryId, customer_email: entry.contact.email,
     'line_items[0][quantity]': 1, 'line_items[0][price_data][currency]': 'gbp', 'line_items[0][price_data][unit_amount]': pence,
     'line_items[0][price_data][product_data][name]': site.EVENT_NAME,
-    'line_items[0][price_data][product_data][description]': `Entry ${entry.reference}: ${n} ${n === 1 ? 'player' : 'players'}${entry.freePlayerCode ? ', one free' : ''}`,
+    'line_items[0][price_data][product_data][description]': `Entry ${entry.reference}: ${n} ${n === 1 ? 'player' : 'players'}${entry.freePlayerCode ? ', with free player code' : ''}`,
     'payment_intent_data[description]': `${site.EVENT_NAME}: ${entry.reference}`,
     success_url: back, cancel_url: back,
     expires_at: Math.floor(Date.now() / 1000) + 3600, // the payment page stays open for an hour

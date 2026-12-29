@@ -17,12 +17,20 @@ export const entriesStore = () => openStore('western-area-closed-2027');
 export const claimOnce = async id => (await openStore('western-area-closed-2027-emails').set(id, 'sent', { onlyIfNew: true })).modified;
 export const releaseClaim = id => openStore('western-area-closed-2027-emails').delete(id);
 export const validId = id => typeof id === 'string' && /^[0-9a-f]{32}$/.test(id);
-export const loadEntry = async id => (validId(id) ? entriesStore().get(id, { type: 'json' }) : null);
+// Entries made before double entry was added hold one age band on the player instead of a list
+const upgrade = entry => {
+  entry?.players.forEach(p => {
+    p.events ??= [{ name: p.ageBand, group: p.group, weight: p.weightCategory }];
+    for (const k of ['ageBand', 'group', 'weightCategory']) delete p[k];
+  });
+  return entry;
+};
+export const loadEntry = async id => (validId(id) ? upgrade(await entriesStore().get(id, { type: 'json' })) : null);
 export const saveEntry = entry => entriesStore().setJSON(entry.entryId, entry);
 export const allEntries = async () => {
   const store = entriesStore(), { blobs } = await store.list();
   const entries = await Promise.all(blobs.map(b => store.get(b.key, { type: 'json' })));
-  return entries.filter(Boolean).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return entries.filter(Boolean).map(upgrade).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 };
 
 // Returns an error response, or null if the admin key is right
@@ -57,30 +65,34 @@ export const cleanDetails = body => {
   if (!Number.isInteger(spectators) || spectators < 0 || spectators > 100) throw new BadEntry('Please check the number of spectators.');
   if (!Array.isArray(body.players) || !body.players.length || body.players.length > 60) throw new BadEntry('Please enter between 1 and 60 players.');
   const players = body.players.map((x, i) => {
-    const who = `player ${i + 1}, `, q = x || {}, weight = Number(q.weight), band = site.bandFor(q.dob);
-    if (!band) throw new BadEntry(`Player ${i + 1} is outside the age bands for this event. Players must be born from 2007 to 2019 and at least ${site.MIN_AGE} on the day.`);
+    const who = `player ${i + 1}, `, q = x || {}, weight = Number(q.weight), bands = site.bandsFor(q.dob);
+    if (!bands.length) throw new BadEntry(`Player ${i + 1} is outside the age bands for this event. Players must be born from 2007 to 2019 and at least ${site.MIN_AGE} on the day.`);
     if (!(weight >= 10 && weight <= 200)) throw new BadEntry(`Please check: ${who}weight.`);
-    const sex = need(['Male', 'Female'].find(s => s === q.sex), who + 'gender'), cat = site.categoryFor(band, sex, weight);
+    const sex = need(['Male', 'Female'].find(s => s === q.sex), who + 'gender');
+    // With only one age band open to a player there is nothing to choose
+    const wanted = Array.isArray(q.events) ? q.events : bands.length === 1 ? [bands[0].name] : [];
+    if (!wanted.length) throw new BadEntry(`Player ${i + 1}: please choose ${bands.map(b => b.name).join(', ')}${bands.length > 1 ? ' or both' : ''}. If you can't see a choice, refresh the page.`);
+    if (wanted.some(n => !bands.some(b => b.name === n))) throw new BadEntry(`Player ${i + 1} is not the right age for ${wanted.filter(n => !bands.some(b => b.name === n)).join(' or ')}.`);
+    const events = bands.filter(b => wanted.includes(b.name)).map(b => ({ name: b.name, ...site.categoryFor(b, sex, weight) }));
     return {
       firstName: need(text(q.firstName), who + 'first name'), lastName: need(text(q.lastName), who + 'last name'),
       sex, dob: q.dob, weight, grade: need(text(q.grade, 40), who + 'grade'),
       licenceNumber: need(text(q.licenceNumber, 40), who + 'licence number'),
       licenceExpiry: need(site.parseDate(q.licenceExpiry) !== null && q.licenceExpiry, who + 'licence expiry date'),
-      ageAtEvent: site.ageOnDay(q.dob), ageBand: band.name, group: cat.group, weightCategory: cat.weight, feeGBP: site.ENTRY_FEE,
+      ageAtEvent: site.ageOnDay(q.dob), events, feeGBP: site.feeFor(events.length),
     };
   });
   return { contact, coach, spectators, players };
 };
 
-// Free player codes: each one in FREE_PLAYER_CODES makes one player free, on one paid entry.
-// A code can be used again if the entry that used it is cancelled.
+// The free player code in FREE_PLAYER_CODES takes one single entry fee off each entry. It can be used
+// on any number of entries. More than one code can be set, separated by commas.
 export const tidyCode = code => text(code, 60).toUpperCase();
-export const codeIsFree = async (code, exceptEntry) => {
-  const tidy = tidyCode(code), codes = (process.env.FREE_PLAYER_CODES || '').split(',').map(tidyCode).filter(Boolean);
-  if (!tidy || !codes.includes(tidy)) return false;
-  return !(await allEntries()).some(e => e.status === 'paid' && e.freePlayerCode === tidy && e.entryId !== exceptEntry);
+export const codeIsValid = code => {
+  const tidy = tidyCode(code);
+  return !!tidy && (process.env.FREE_PLAYER_CODES || '').split(',').map(tidyCode).includes(tidy);
 };
-export const totalFor = (players, free) => (players.length - (free ? 1 : 0)) * site.ENTRY_FEE;
+export const totalFor = (players, free) => players.reduce((sum, p) => sum + p.feeGBP, 0) - (free ? site.feeFor(1) : 0);
 
 export const newIds = () => {
   const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';

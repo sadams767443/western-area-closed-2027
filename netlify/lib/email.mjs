@@ -20,7 +20,7 @@ export const sendEmails = async (entry, again = false) => {
   const params = {
     event_name: site.EVENT_NAME, entry_id: entry.reference, parent_name: p.name, parent_email: p.email, parent_phone: p.phone,
     club: p.club, player_count: entry.players.length, total_paid: `£${entry.totalGBP.toFixed(2)}`,
-    player_lines: entry.players.map(x => `${x.firstName} ${x.lastName}: ${x.ageBand}, ${x.group} ${x.sex}, ${x.weightCategory} (${x.weight}kg, ${x.grade})`).join('\n'),
+    player_lines: entry.players.map(x => `${x.firstName} ${x.lastName}: ${x.sex}, ${site.eventsText(x)} (${x.weight}kg, ${x.grade})`).join('\n'),
     county: p.county, club_coach: p.clubCoach, spectators: entry.spectators,
     coach_request: c ? `${c.name}, licence ${c.licenceNumber}, ${c.club}, ${c.phone}` : 'None',
     payment_info: entry.amountPaidGBP === 0 ? 'Free entry, nothing to pay.' : 'Payment received. Thank you.',

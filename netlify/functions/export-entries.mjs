@@ -3,8 +3,8 @@ import { allEntries, refuseAdmin } from '../lib/entries.mjs';
 
 const COLUMNS = [
   ['Reference', 14, e => e.reference], ['Status', 11, e => e.status], ['Submitted', 18, e => new Date(e.createdAt)],
-  ['First name', 16, (e, p) => p.firstName], ['Last name', 18, (e, p) => p.lastName], ['Age band', 12, (e, p) => p.ageBand],
-  ['Group', 9, (e, p) => p.group], ['Gender', 9, (e, p) => p.sex], ['Weight category', 17, (e, p) => p.weightCategory], ['Weight (kg)', 13, (e, p) => p.weight],
+  ['First name', 16, (e, p) => p.firstName], ['Last name', 18, (e, p) => p.lastName], ['Age band', 12, (e, p, i, v) => v.name], ['Double entry', 14, (e, p) => (p.events.length > 1 ? 'Yes' : '')],
+  ['Group', 9, (e, p, i, v) => v.group], ['Gender', 9, (e, p) => p.sex], ['Weight category', 17, (e, p, i, v) => v.weight], ['Weight (kg)', 13, (e, p) => p.weight],
   ['Date of birth', 14, (e, p) => new Date(p.dob)], ['Age on day', 12, (e, p) => p.ageAtEvent], ['Grade', 22, (e, p) => p.grade],
   ['Club', 24, e => e.contact.club], ['County', 16, e => e.contact.county], ['Club coach', 20, e => e.contact.clubCoach],
   ['Licence no.', 15, (e, p) => p.licenceNumber], ['Licence expiry', 15, (e, p) => new Date(p.licenceExpiry)],
@@ -16,14 +16,14 @@ const COLUMNS = [
   ['Entry total (£)', 15, (e, p, i) => (i ? '' : e.totalGBP)], ['Entry paid (£)', 15, (e, p, i) => (i || e.status !== 'paid' ? '' : e.amountPaidGBP)],
 ];
 
-// One row per player. Totals, spectators and coaches are on the first row of each entry, so the columns add up.
+// One row per player for each age band, so a double entry has two rows. Totals, spectators and coaches are on the first row of each entry, so the columns add up.
 export default async req => {
   const refused = refuseAdmin(req);
   if (refused) return refused;
   const book = new ExcelJS.Workbook(), sheet = book.addWorksheet('Entries', { views: [{ state: 'frozen', ySplit: 1 }] });
   sheet.columns = COLUMNS.map(([header, width]) => ({ header, width }));
   sheet.getRow(1).font = { bold: true };
-  for (const e of await allEntries()) e.players.forEach((p, i) => sheet.addRow(COLUMNS.map(c => c[2](e, p, i) ?? '')));
+  for (const e of await allEntries()) e.players.flatMap(p => p.events.map(v => [p, v])).forEach(([p, v], i) => sheet.addRow(COLUMNS.map(c => c[2](e, p, i, v) ?? '')));
   ['Submitted', 'Date of birth', 'Licence expiry'].forEach(h => { sheet.getColumn(COLUMNS.findIndex(c => c[0] === h) + 1).numFmt = h === 'Submitted' ? 'dd/mm/yyyy hh:mm' : 'dd/mm/yyyy'; });
   sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: COLUMNS.length } };
   return new Response(await book.xlsx.writeBuffer(), { headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Cache-Control': 'no-store' } });

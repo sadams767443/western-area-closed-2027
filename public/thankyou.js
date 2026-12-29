@@ -13,10 +13,10 @@ const load = async tries => {
 const show = e => {
   $('list').replaceChildren(...e.players.map(p => {
     const row = document.createElement('div'); row.className = 'row';
-    for (const t of [`${p.name}, ${p.event}`, money(p.feeGBP)]) { const s = document.createElement('span'); s.textContent = t; row.append(s); }
+    for (const t of [`${p.name}: ${p.event}`, money(p.feeGBP)]) { const s = document.createElement('span'); s.textContent = t; row.append(s); }
     return row;
   }));
-  if (e.free) { const f = document.createElement('div'); f.className = 'row'; for (const t of ['Free player', '-' + money(e.players[0].feeGBP)]) { const s = document.createElement('span'); s.textContent = t; f.append(s); } $('list').append(f); }
+  if (e.freeGBP) { const f = document.createElement('div'); f.className = 'row'; for (const t of ['Free player code', '-' + money(e.freeGBP)]) { const s = document.createElement('span'); s.textContent = t; f.append(s); } $('list').append(f); }
   document.querySelectorAll('.ref').forEach(x => { x.textContent = e.reference; });
   document.querySelectorAll('.amount').forEach(x => { x.textContent = money(e.totalGBP); });
   $('mail').textContent = e.emailed ? 'We have also emailed you these details.' : 'Please print this page or take a screenshot for your records.';

@@ -11,15 +11,31 @@ const readDate = (p, n) => {
 };
 const kg = p => +val(p, 'weight').replace(',', '.').replace(/\s*kg$/i, '');
 const weightOk = w => w >= 10 && w <= 200;
+const picked = p => [...p.querySelectorAll('.events input:checked')].map(x => x.value);
 const check = p => {
   const dob = readDate(p, 'dob'), age = ageOnDay(dob), sex = val(p, 'gender'), w = kg(p);
   if (!dob) return { msg: 'Enter date of birth, gender and weight to see the category.' };
   if (age === null) return { msg: 'That date of birth is not a real date.', bad: true };
-  const band = bandFor(dob);
-  if (!band) return { msg: age < MIN_AGE ? `Aged ${age} on 25 April 2027. Players must be at least ${MIN_AGE} on the day, so this player cannot be entered.` : 'This player is outside the age bands for this event.', bad: true };
-  if (!sex || !weightOk(w)) return { msg: `Age band: ${band.name}. Add gender and weight to see the weight category.`, band, ok: true };
-  const c = categoryFor(band, sex, w);
-  return { msg: `${band.name}, ${c.group} ${sex}, ${c.weight}. This is confirmed at weigh-in.`, ok: true, band, group: c.group, weight: c.weight };
+  const bands = bandsFor(dob);
+  if (!bands.length) return { msg: age < MIN_AGE ? `Aged ${age} on 25 April 2027. Players must be at least ${MIN_AGE} on the day, so this player cannot be entered.` : 'This player is outside the age bands for this event.', bad: true };
+  if (!sex || !weightOk(w)) return { msg: `Age band: ${bands.map(b => b.name).join(' or ')}. Add gender and weight to see the weight category.` };
+  return { msg: '', events: bands.map(b => ({ name: b.name, ...categoryFor(b, sex, w) })) };
+};
+// Shows a tick box for each age band the player can enter, keeping any already ticked
+const drawEvents = (p, events = []) => {
+  const set = p.querySelector('.events'), key = JSON.stringify(events);
+  set.hidden = !events.length; set.querySelector('.hint').hidden = events.length < 2;
+  if (set.dataset.key === key) return;
+  // Remember a choice between two bands while the weight or date is being corrected. A band that was
+  // ticked automatically, because it was the only one, does not count as a choice.
+  if (set.querySelectorAll('.check').length > 1) set.dataset.chosen = picked(p).join();
+  const had = (set.dataset.chosen || '').split(','); set.dataset.key = key;
+  set.querySelectorAll('.check').forEach(x => x.remove());
+  for (const e of events) {
+    const label = document.createElement('label'), input = document.createElement('input'), text = document.createElement('span'), name = document.createElement('strong');
+    label.className = 'check'; input.type = 'checkbox'; input.value = e.name; input.checked = events.length === 1 || had.includes(e.name);
+    name.textContent = e.name; text.append(name, `, ${e.group} ${e.weight}`); label.append(input, text); set.append(label);
+  }
 };
 const row = (a, b) => {
   const r = document.createElement('div'); r.className = 'row';
@@ -27,25 +43,27 @@ const row = (a, b) => {
   return r;
 };
 const update = () => {
-  let count = 0; $('sum').replaceChildren();
+  let due = 0; $('sum').replaceChildren();
   all().forEach((p, i) => {
     const c = check(p), a = p.querySelector('.age'), exp = parseDate(readDate(p, 'exp'));
-    let msg = c.msg;
+    drawEvents(p, c.events);
+    const names = c.events ? picked(p) : [], fee = feeFor(names.length);
+    let msg = c.msg || (fee ? `${names.join(' and ')}: £${fee}. Weight categories are confirmed at weigh-in.` : c.events.length > 1 ? 'Tick Cadet, Junior or both.' : 'Tick the age band to enter this player.');
     if (exp !== null && exp < EVENT_DAY) msg += ' The licence runs out before the event, so please renew it in time and bring the new one.';
     if (a.textContent !== msg) a.textContent = msg;
-    a.className = 'age' + (c.ok ? ' ok' : c.bad ? ' bad' : '');
+    a.className = 'age' + (fee ? ' ok' : c.bad ? ' bad' : '');
     p.querySelector('h2').textContent = `Player ${i + 1}`;
     p.querySelector('.rm').hidden = all().length === 1;
     p.querySelector('.rm').setAttribute('aria-label', `Remove player ${i + 1}`);
     const name = `${val(p, 'first')} ${val(p, 'last')}`.trim() || `Player ${i + 1}`;
-    $('sum').append(row(c.group ? `${name}, ${c.group} ${c.weight}` : name, c.ok ? `£${ENTRY_FEE}` : '–'));
-    if (c.ok) count++;
+    $('sum').append(row(fee ? `${name}: ${eventsText({ events: c.events.filter(e => names.includes(e.name)) })}` : name, fee ? `£${fee}` : '–'));
+    due += fee;
   });
   const watching = +$('spectators').value;
   if (watching > 0 && $('spectators').checkValidity()) $('sum').append(row(`Spectators: ${watching}`, 'Free'));
-  const free = freeCode && count ? 1 : 0;
-  if (free) $('sum').append(row('Free player', `-£${ENTRY_FEE}`));
-  $('total').textContent = `£${(count - free) * ENTRY_FEE}`;
+  const off = freeCode && due ? feeFor(1) : 0;
+  if (off) $('sum').append(row('Free player code', `-£${off}`));
+  $('total').textContent = `£${due - off}`;
   if (!$('send').disabled) label();
 };
 let freeCode = '';   // set once the server has accepted a code
@@ -70,7 +88,7 @@ const applyCode = async () => {
   try {
     const { valid } = await post('apply-discount', { code });
     if ($('free_code').value.trim() !== code) return false;
-    freeCode = valid ? code : ''; $('fmsg').textContent = valid ? 'Code applied. One player is free.' : 'That code is not valid, or has already been used.';
+    freeCode = valid ? code : ''; $('fmsg').textContent = valid ? `Code applied. £${feeFor(1)} off for one player.` : 'That code is not valid.';
   } catch { $('fmsg').textContent = 'We could not check that code. Please try again.'; }
   update(); return !!freeCode;
 };
@@ -122,10 +140,12 @@ $('form').addEventListener('submit', async e => {
   const players = [];
   for (const [i, p] of all().entries()) {
     const c = check(p), weight = kg(p), exp = readDate(p, 'exp');
-    if (!c.ok) return problem([get(p, 'dobD')], `Player ${i + 1}: ${c.msg}`);
+    if (c.bad) return problem([get(p, 'dobD')], `Player ${i + 1}: ${c.msg}`);
     if (!weightOk(weight)) return problem([get(p, 'weight')], `Player ${i + 1}: please enter the weight in kilograms, for example 32.5.`);
+    const names = picked(p);
+    if (!names.length) { problem([], `Player ${i + 1}: please tick ${c.events.length > 1 ? 'Cadet, Junior or both' : 'the age band'}.`); p.querySelector('.events input').focus(); return; }
     if (parseDate(exp) === null) return problem([get(p, 'expD')], `Player ${i + 1}: that licence expiry date is not a real date.`);
-    players.push({ firstName: val(p, 'first'), lastName: val(p, 'last'), sex: val(p, 'gender'), dob: readDate(p, 'dob'), weight, grade: val(p, 'grade'), licenceNumber: val(p, 'licence'), licenceExpiry: exp });
+    players.push({ firstName: val(p, 'first'), lastName: val(p, 'last'), sex: val(p, 'gender'), dob: readDate(p, 'dob'), weight, grade: val(p, 'grade'), events: names, licenceNumber: val(p, 'licence'), licenceExpiry: exp });
   }
   $('send').disabled = true; $('send').textContent = 'Sending';
   if (!live && !(await checkLive())) {

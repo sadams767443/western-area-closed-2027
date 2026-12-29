@@ -28,7 +28,7 @@ Then deploy again. Never put these values in a file or on GitHub.
 |---|---|
 | `ADMIN_SECRET` | Required. A long password you make up for `admin.html` |
 | `STRIPE_SECRET_KEY` | Required. Starts `sk_test_` for testing, and `sk_live_` for real payments |
-| `FREE_PLAYER_CODES` | Optional. Codes that make one player free, separated by commas, for example `CODE1,CODE2`. Each works on one paid entry |
+| `FREE_PLAYER_CODES` | Optional. A code that takes £25 off each entry, which is one player's single fee, for example `YOURCODE`. It can be used any number of times. Change or remove it here, then deploy, to stop it working |
 | `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY`, `EMAILJS_SERVICE_ID`, `EMAILJS_ENTRANT_TEMPLATE`, `EMAILJS_ORGANISER_TEMPLATE` | Optional, for confirmation emails. See step 4 |
 | `NETLIFY_SITE_ID`, `NETLIFY_API_TOKEN` | Only if entries fail to save and the function log says `MissingBlobsEnvironmentError` |
 
@@ -61,15 +61,15 @@ Emails go out once an entry is paid, or when you mark it as paid in admin. Email
 ## 5. Test before sharing the link
 
 - With the `sk_test_` key in, make an entry with two players and pay with Stripe's test card `4242 4242 4242 4242`, any future expiry date and any CVC. The total should be £50.
-- Try a free player code. The total should drop by £25.
+- Try a free player code. The total should drop by £25, which is one single entry.
 - Check the entry shows as paid in `admin.html`, the emails arrive and the spreadsheet opens.
-- Cancel the test entries in admin, which also frees any code they used. Then switch to the `sk_live_` key, deploy again and add the live webhook.
+- Cancel the test entries in admin. Then switch to the `sk_live_` key, deploy again and add the live webhook.
 
 While the test key is in, anyone with the link can make an entry without really paying. Don't share the link until the live key is in.
 
 ## 6. Running the event
 
-- **Entries:** open `/admin.html`, enter the admin key and choose "Show entries". You can edit, mark as paid, cancel, or download the spreadsheet (one row per player).
+- **Entries:** open `/admin.html`, enter the admin key and choose "Show entries". You can edit, mark as paid, cancel, or download the spreadsheet (one row per player for each age band, so a double entry has two rows).
 - **Cancelling** an entry here does not refund it. Do refunds in Stripe.
 - **Closing:** entries close by themselves at midnight UK time at the end of 12 April 2027. Someone already on the payment page at midnight has up to an hour from when it opened to finish paying.
 - **Close early:** in `public/site.js` change `CLOSE_ENTRIES_NOW = false` to `true`, then deploy.
