@@ -54,6 +54,8 @@ Do this in test mode, and again in live mode. You don't need the signing secret,
 3. In EmailJS under Account > Security, allow API requests from non-browser applications.
 4. Add the five EmailJS settings above. Organiser emails go to westernareaclosed@gmail.com (change it in `netlify/lib/email.mjs`).
 
+If an email doesn't arrive, open the entry in admin. It shows any error from EmailJS, and "Send emails again" retries both.
+
 Emails go out once an entry is paid, or when you mark it as paid in admin. EmailJS allows one a second, so the site sends them one at a time.
 
 ## 5. Test before sharing the link

@@ -4,13 +4,16 @@ import { claimOnce, releaseClaim, saveEntry } from './entries.mjs';
 const ORGANISER = 'westernareaclosed@gmail.com';
 
 const NEEDED = ['PUBLIC_KEY', 'PRIVATE_KEY', 'SERVICE_ID', 'ENTRANT_TEMPLATE', 'ORGANISER_TEMPLATE'];
-export const emailsReady = () => NEEDED.every(k => process.env['EMAILJS_' + k]);
+export const missingSettings = () => NEEDED.map(k => 'EMAILJS_' + k).filter(k => !process.env[k]);
+export const emailsReady = () => !missingSettings().length;
 
 // Sends both emails once, through EmailJS, after an entry is paid. Does nothing until EmailJS is set up,
-// and a failed email never stops an entry.
-export const sendEmails = async entry => {
+// and a failed email never stops an entry. If one fails, the reason is kept in entry.emailProblem for the
+// admin page. "again" sends both even if they have gone before.
+export const sendEmails = async (entry, again = false) => {
   const e = process.env;
-  if (entry.status !== 'paid' || entry.emailedAt || !emailsReady()) return;
+  if (entry.status !== 'paid' || (entry.emailedAt && !again) || !emailsReady()) return;
+  if (again) await releaseClaim(entry.entryId);
   // Stripe and the thank-you page can both report a payment at the same moment
   if (!(await claimOnce(entry.entryId))) return;
   const p = entry.contact, c = entry.coach;
@@ -35,10 +38,17 @@ export const sendEmails = async entry => {
       await pause(700 + Math.random() * 900);
     }
   };
-  const attempt = (...email) => send(...email).catch(err => { console.error('Email not sent for', entry.reference, err.message); return false; });
-  const sent = await attempt(e.EMAILJS_ENTRANT_TEMPLATE, { to_email: p.email, support_request: p.supportRequest || 'None requested' });
+  const problems = [];
+  const attempt = (who, ...email) => send(...email).catch(err => {
+    console.error('Email not sent for', entry.reference, err.message);
+    problems.push(`${who} email: ${err.message.slice(0, 300)}`);
+    return false;
+  });
+  const sent = await attempt('Entrant', e.EMAILJS_ENTRANT_TEMPLATE, { to_email: p.email, support_request: p.supportRequest || 'None requested' });
   if (!sent) await releaseClaim(entry.entryId); // so it can be tried again from the admin page
   await pause(1100);
-  await attempt(e.EMAILJS_ORGANISER_TEMPLATE, { to_email: ORGANISER, support_request: p.supportRequest ? 'Yes: see the admin page' : 'None requested' });
-  if (sent) { entry.emailedAt = new Date().toISOString(); await saveEntry(entry); }
+  await attempt('Organiser', e.EMAILJS_ORGANISER_TEMPLATE, { to_email: ORGANISER, support_request: p.supportRequest ? 'Yes: see the admin page' : 'None requested' });
+  if (sent) entry.emailedAt = new Date().toISOString();
+  entry.emailProblem = problems.join(' ');
+  await saveEntry(entry);
 };

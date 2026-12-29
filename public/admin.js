@@ -28,7 +28,8 @@ const card = e => {
     el('p', { textContent: `${e.contact.email}, ${e.contact.phone}. ${e.contact.county}. Club coach: ${e.contact.clubCoach}. Spectators: ${e.spectators}.` }),
     el('ul', {}, ...e.players.map(p => el('li', { textContent: `${p.firstName} ${p.lastName}: ${p.ageBand}, ${p.group} ${p.sex}, ${p.weightCategory} (${p.weight}kg, ${p.grade})` }))),
     e.coach ? el('p', { textContent: `Matside accreditation: ${e.coach.name}, licence ${e.coach.licenceNumber}, ${e.coach.club}, ${e.coach.phone}` }) : '',
-    e.status === 'paid' ? el('p', { textContent: e.emailedAt ? 'Confirmation email sent.' : 'Confirmation email not sent.' }) : '',
+    e.status === 'paid' ? el('p', { textContent: e.emailedAt ? `Confirmation email accepted by EmailJS on ${new Date(e.emailedAt).toLocaleString('en-GB', { timeZone: 'Europe/London', dateStyle: 'medium', timeStyle: 'short' })}.` : 'Confirmation email not sent.' }) : '',
+    e.status === 'paid' && e.emailProblem ? el('p', { className: 'err', textContent: e.emailProblem }) : '',
     e.contact.supportRequest ? el('p', { textContent: 'Support needed: ' + e.contact.supportRequest }) : '',
     e.status === 'paid' && e.amountPaidGBP !== e.totalGBP ? el('p', { className: 'err', textContent: `Fees now come to £${e.totalGBP}, but £${e.amountPaidGBP} was paid.` }) : '', edit);
   const swap = (body, status) => call('admin-update-entry', { entryId: e.entryId, entry: { ...body, status } }).then(r => r.json()).then(d => { node.replaceWith(card(d.entry)); say('Saved.'); });
@@ -36,6 +37,16 @@ const card = e => {
     const paid = el('button', { className: 'btn add', type: 'button', textContent: 'Mark as paid', style: 'width:auto;margin-left:10px' });
     paid.onclick = () => { paid.disabled = true; swap(e, 'paid').catch(x => { say(x.message, true); paid.disabled = false; }); };
     node.append(paid);
+  }
+  if (e.status === 'paid') {
+    const again = el('button', { className: 'btn add', type: 'button', textContent: 'Send emails again', style: 'width:auto;margin-left:10px' });
+    again.onclick = () => {
+      again.disabled = true; say('Sending the emails');
+      call('admin-resend-emails', { entryId: e.entryId }).then(r => r.json())
+        .then(d => { node.replaceWith(card(d.entry)); d.entry.emailProblem ? say(d.entry.emailProblem, true) : say(`EmailJS accepted both emails for ${d.entry.reference}.`); })
+        .catch(x => { say(x.message, true); again.disabled = false; });
+    };
+    node.append(again);
   }
   edit.onclick = () => {
     const p = e.contact, status = field('Status', e.status, ['pending', 'paid', 'cancelled']);
